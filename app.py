@@ -84,7 +84,7 @@ mandi_encoder.fit(df_global["mandi_location"])
 
 
 # ================== LOAD MODELS ==================
-lstm_model = load_model("model/lstm_model.h5", compile=False)
+lstm_model = None
 lstm_scaler = joblib.load("model/scaler.pkl")
 
 
@@ -222,20 +222,16 @@ def efficientnet_preprocessing(x):
     return preprocess_input(x)
 
 # Load ML models
-crop_model = joblib.load("model/crop_model.pkl")
+crop_model = None
 crop_label_encoder = joblib.load("model/label_encoder.pkl")
 
-irrigation_model = joblib.load("model/irrigation_model.pkl")
+irrigation_model = None
 
-yield_model = joblib.load("model/yield_model.pkl")
-yield_encoders = joblib.load("model/yield_encoders.pkl")
-yield_scaler = joblib.load("model/yield_scaler.pkl")
+yield_model = None
+yield_encoders = None
+yield_scaler = None
 
-disease_model = load_model(
-    "model/EfficientNet_SAFE.keras",
-    custom_objects={"efficientnet_preprocessing": efficientnet_preprocessing},
-    compile=False
-)
+disease_model = None
 
 with open("model/class_indices_EfficientNet.json") as f:
     class_indices = json.load(f)
@@ -558,6 +554,10 @@ def predict_crop_route():
     X = np.array([[float(f["N"]), float(f["P"]), float(f["K"]),
                    float(f["temperature"]), float(f["humidity"]),
                    float(f["ph"]), float(f["rainfall"])]])
+    global crop_model
+    if crop_model is None:
+        crop_model = joblib.load("model/crop_model.pkl")
+
     pred = crop_model.predict(X)[0]
     crop_name = crop_label_encoder.inverse_transform([pred])[0]
 
@@ -572,7 +572,6 @@ def predict_crop_route():
 def disease():
     if request.method == "POST":
         file = request.files["leaf"]
-
         path = os.path.join(UPLOAD_FOLDER, file.filename)
         file.save(path)
 
@@ -580,16 +579,22 @@ def disease():
         arr = preprocess_input(img_to_array(img))
         arr = np.expand_dims(arr, axis=0)
 
+        global disease_model
+        if disease_model is None:
+            disease_model = load_model(
+                "model/EfficientNet_SAFE.keras",
+                custom_objects={"efficientnet_preprocessing": efficientnet_preprocessing},
+                compile=False
+            )
+
         preds = disease_model.predict(arr)[0]
         top_idx = np.argsort(preds)[::-1][:3]
-
         results = [
             {"name": DISEASE_CLASSES[i], "confidence": round(float(preds[i]) * 100, 2)}
             for i in top_idx
         ]
 
-        save_activity("Disease",{"filename": file.filename},results[0]["name"])
-
+        save_activity("Disease", {"filename": file.filename}, results[0]["name"])
         return render_template("disease.html", predictions=results)
 
     return render_template("disease.html")
@@ -606,6 +611,10 @@ def irrigation():
                        SEASON_MAP[f["season"]],
                        CROP_MAP[f["crop"]],
                        DISTRICT_MAP[f["district"]]]])
+
+        global irrigation_model
+        if irrigation_model is None:
+            irrigation_model = joblib.load("model/irrigation_model.pkl")
 
         water = irrigation_model.predict(X)[0]
         status = "Irrigation Required" if water > 5 else "No Irrigation Needed"
@@ -663,6 +672,13 @@ def market():
 
 @app.route("/yield", methods=["GET","POST"])
 def yield_pred():
+    global yield_model, yield_encoders, yield_scaler
+
+    if yield_model is None:
+        yield_model = joblib.load("model/yield_model.pkl")
+        yield_encoders = joblib.load("model/yield_encoders.pkl")
+        yield_scaler = joblib.load("model/yield_scaler.pkl")
+
     crops = yield_encoders["Crop"].classes_.tolist()
     seasons = yield_encoders["Season"].classes_.tolist()
     states = yield_encoders["State"].classes_.tolist()
@@ -787,6 +803,10 @@ def predict_lstm(row):
 
     # model expects 3 timesteps
     data = np.repeat(data.reshape(1,1,5), 3, axis=1)
+
+    global lstm_model
+    if lstm_model is None:
+        lstm_model = load_model("model/lstm_model.h5", compile=False)
 
     prediction = lstm_model.predict(data, verbose=0)
 
