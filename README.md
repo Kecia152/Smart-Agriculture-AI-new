@@ -4,7 +4,7 @@ Smart Agriculture AI is a web-based agricultural decision support platform that 
 
 The application brings multiple agriculture-focused tools together in a single Flask-based platform, including crop recommendation, smart irrigation, plant disease detection, crop yield prediction, market forecasting, subsidy information, and an AI-powered agricultural assistant.
 
-## Live Demo
+## Live Link
 
 [Smart Agriculture AI](https://smart-agriculture-ai-bq4h.onrender.com)
 
